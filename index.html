@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Avis Google - Studio LANFANT</title>
+    <style>
+        .google-reviews-widget {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        .widget-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .widget-header h2 {
+            font-size: 32px;
+            font-weight: 700;
+            color: #1a1a1a;
+            margin: 0 0 10px 0;
+        }
+
+        .rating-summary {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .rating-score {
+            font-size: 48px;
+            font-weight: 700;
+            color: #1a1a1a;
+        }
+
+        .stars {
+            font-size: 24px;
+            color: #fbbc04;
+        }
+
+        .total-reviews {
+            font-size: 16px;
+            color: #666;
+        }
+
+        .reviews-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 25px;
+            margin-top: 40px;
+        }
+
+        .review-card {
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 25px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .review-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+        }
+
+        .review-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .reviewer-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: #4285f4;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .reviewer-info {
+            flex: 1;
+        }
+
+        .reviewer-name {
+            font-weight: 600;
+            font-size: 16px;
+            color: #1a1a1a;
+            margin: 0 0 4px 0;
+        }
+
+        .review-date {
+            font-size: 13px;
+            color: #999;
+        }
+
+        .review-stars {
+            color: #fbbc04;
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .review-text {
+            color: #4a4a4a;
+            line-height: 1.6;
+            font-size: 15px;
+        }
+
+        .google-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 30px;
+            padding: 12px 20px;
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            text-decoration: none;
+            color: #1a1a1a;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        .google-badge:hover {
+            background: #f8f8f8;
+        }
+
+        .google-logo {
+            width: 20px;
+            height: 20px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+
+        .error {
+            text-align: center;
+            padding: 60px 20px;
+            color: #d32f2f;
+        }
+
+        @media (max-width: 768px) {
+            .reviews-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .widget-header h2 {
+                font-size: 24px;
+            }
+
+            .rating-score {
+                font-size: 36px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="google-reviews-widget" id="reviewsWidget">
+        <div class="loading">Chargement des avis...</div>
+    </div>
+
+    <script>
+        // CONFIGURATION - À PERSONNALISER
+        const CONFIG = {
+            proxyUrl: 'https://script.google.com/macros/s/AKfycbyAIgPU-9scvESUh1QpNO_jYxMDa6wPM5xyNGF2RnrV2o6OEGB8bK52dh38SwQHdey8Tw/exec',  // URL du proxy Google Apps Script
+            maxReviews: 6,                                   // Nombre d'avis à afficher
+            cacheHours: 24,                                  // Durée du cache (en heures)
+            googleMapsUrl: ''                                // Sera rempli automatiquement
+        };
+
+        class GoogleReviewsWidget {
+            constructor(config) {
+                this.config = config;
+                this.container = document.getElementById('reviewsWidget');
+            }
+
+            async init() {
+                try {
+                    const cachedData = this.getCache();
+
+                    if (cachedData) {
+                        this.render(cachedData);
+                    } else {
+                        const data = await this.fetchReviews();
+                        this.setCache(data);
+                        this.render(data);
+                    }
+                } catch (error) {
+                    this.renderError(error.message);
+                }
+            }
+
+            async fetchReviews() {
+                const response = await fetch(this.config.proxyUrl);
+
+                if (!response.ok) {
+                    throw new Error('Erreur lors de la récupération des avis');
+                }
+
+                const result = await response.json();
+
+                if (result.error) {
+                    throw new Error(result.error);
+                }
+
+                // Stocker l'URL Google Maps pour le lien
+                if (result.url) {
+                    this.config.googleMapsUrl = result.url;
+                }
+
+                return result;
+            }
+
+            getCache() {
+                try {
+                    const cached = localStorage.getItem('google_reviews_cache');
+                    if (!cached) return null;
+
+                    const data = JSON.parse(cached);
+                    const cacheAge = (Date.now() - data.timestamp) / (1000 * 60 * 60);
+
+                    if (cacheAge > this.config.cacheHours) {
+                        localStorage.removeItem('google_reviews_cache');
+                        return null;
+                    }
+
+                    return data.content;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            setCache(data) {
+                try {
+                    localStorage.setItem('google_reviews_cache', JSON.stringify({
+                        timestamp: Date.now(),
+                        content: data
+                    }));
+                } catch (e) {
+                    console.error('Cache error:', e);
+                }
+            }
+
+            render(data) {
+                const reviews = data.reviews.slice(0, this.config.maxReviews);
+
+                const html = `
+                    <div class="widget-header">
+                        <h2>Ce que nos clients disent</h2>
+                        <div class="rating-summary">
+                            <div class="rating-score">${data.rating.toFixed(1)}</div>
+                            <div>
+                                <div class="stars">${this.renderStars(data.rating)}</div>
+                                <div class="total-reviews">${data.user_ratings_total} avis Google</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="reviews-grid">
+                        ${reviews.map(review => this.renderReviewCard(review)).join('')}
+                    </div>
+
+                    <div style="text-align: center;">
+                        <a href="${this.config.googleMapsUrl || '#'}"
+                           class="google-badge" target="_blank" rel="noopener">
+                            <svg class="google-logo" viewBox="0 0 24 24">
+                                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                            </svg>
+                            Voir tous les avis sur Google
+                        </a>
+                    </div>
+                `;
+
+                this.container.innerHTML = html;
+            }
+
+            renderReviewCard(review) {
+                const initial = review.author_name.charAt(0).toUpperCase();
+                const relativeTime = review.relative_time_description;
+
+                return `
+                    <div class="review-card">
+                        <div class="review-header">
+                            <div class="reviewer-avatar" style="background: ${this.getRandomColor()}">${initial}</div>
+                            <div class="reviewer-info">
+                                <h3 class="reviewer-name">${review.author_name}</h3>
+                                <div class="review-date">${relativeTime}</div>
+                            </div>
+                        </div>
+                        <div class="review-stars">${this.renderStars(review.rating)}</div>
+                        <p class="review-text">${review.text || ''}</p>
+                    </div>
+                `;
+            }
+
+            renderStars(rating) {
+                const fullStars = Math.floor(rating);
+                const hasHalfStar = rating % 1 >= 0.5;
+                let stars = '';
+
+                for (let i = 0; i < fullStars; i++) {
+                    stars += '★';
+                }
+
+                if (hasHalfStar) {
+                    stars += '★';
+                }
+
+                const emptyStars = 5 - Math.ceil(rating);
+                for (let i = 0; i < emptyStars; i++) {
+                    stars += '☆';
+                }
+
+                return stars;
+            }
+
+            getRandomColor() {
+                const colors = ['#4285F4', '#EA4335', '#FBBC05', '#34A853', '#9C27B0', '#FF6F00'];
+                return colors[Math.floor(Math.random() * colors.length)];
+            }
+
+            renderError(message) {
+                this.container.innerHTML = `
+                    <div class="error">
+                        <h3>Impossible de charger les avis</h3>
+                        <p>${message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Initialisation du widget au chargement de la page
+        document.addEventListener('DOMContentLoaded', () => {
+            const widget = new GoogleReviewsWidget(CONFIG);
+            widget.init();
+        });
+    </script>
+</body>
+</html>
